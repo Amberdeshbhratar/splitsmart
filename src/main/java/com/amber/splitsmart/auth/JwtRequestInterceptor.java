@@ -29,9 +29,13 @@ public class JwtRequestInterceptor implements HandlerInterceptor {
             return ApiErrors.reject(response, HttpServletResponse.SC_UNAUTHORIZED, "A bearer token is required");
         }
         try {
-            var user = users.findById(jwt.userId(header.substring(7))).orElse(null);
+            var session = jwt.parse(header.substring(7));
+            var user = users.findById(session.userId()).orElse(null);
             if (user == null) {
                 return ApiErrors.reject(response, HttpServletResponse.SC_UNAUTHORIZED, "User no longer exists");
+            }
+            if (user.getSessionVersion() != session.version()) {
+                return ApiErrors.reject(response, HttpServletResponse.SC_UNAUTHORIZED, "Please sign in again");
             }
             request.setAttribute("currentUser", user);
             return true;

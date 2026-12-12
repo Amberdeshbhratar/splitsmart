@@ -1,53 +1,53 @@
 package com.amber.splitsmart.group;
 
 import com.amber.splitsmart.user.AppUser;
-import com.amber.splitsmart.user.UserRepository;
-import com.amber.splitsmart.invitation.InvitationService;
 import com.amber.splitsmart.user.UserController.UserSummary;
-import java.util.List;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import java.util.Locale;
+import jakarta.validation.constraints.Size;
+import java.util.Comparator;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 @RestController @RequestMapping("/api/groups")
 public class GroupController {
-    private final GroupRepository groups; private final UserRepository users; private final InvitationService invitations;
-    GroupController(GroupRepository groups, UserRepository users, InvitationService invitations) { this.groups = groups; this.users = users; this.invitations = invitations; }
+    private final GroupService service; private final GroupRepository groups;
+    GroupController(GroupService service, GroupRepository groups) { this.service = service; this.groups = groups; }
+
     @GetMapping
-    List<GroupSummary> list(@RequestAttribute("currentUser") AppUser currentUser) {
-        return groups.findByMembers_IdOrderByIdDesc(currentUser.getId()).stream()
-            .map(group -> new GroupSummary(group.getId(), group.getName(), group.getMembers().size()))
-            .toList();
-    }
+    List<GroupSummary> list(@RequestAttribute("currentUser") AppUser user) { return service.list(user).stream().map(GroupSummary::of).toList(); }
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
-    ExpenseGroup create(@RequestAttribute("currentUser") AppUser creator, @Valid @RequestBody CreateGroupRequest request) {
-        return groups.save(new ExpenseGroup(request.name(), creator));
-    }
+    GroupSummary create(@RequestAttribute("currentUser") AppUser creator, @Valid @RequestBody GroupRequest request) { return GroupSummary.of(service.create(request.name(), creator)); }
     @PutMapping("/{groupId}")
-    GroupSummary rename(@PathVariable Long groupId, @Valid @RequestBody CreateGroupRequest request) {
-        ExpenseGroup group = findGroup(groupId); group.rename(request.name()); groups.save(group);
-        return new GroupSummary(group.getId(), group.getName(), group.getMembers().size());
+    GroupSummary rename(@PathVariable Long groupId, @Valid @RequestBody GroupRequest request) { return GroupSummary.of(service.rename(groupId, request.name())); }
+    @PutMapping("/{groupId}/archive") @ResponseStatus(HttpStatus.NO_CONTENT)
+    void archive(@PathVariable Long groupId, @RequestAttribute("currentUser") AppUser user, @Valid @RequestBody ArchiveRequest request) { service.setArchived(groupId, user, request.archived()); }
+    @PutMapping("/{groupId}/admin") @ResponseStatus(HttpStatus.NO_CONTENT)
+    void makeAdmin(@PathVariable Long groupId, @RequestAttribute("currentUser") AppUser user, @Valid @RequestBody AdminRequest request) { service.makeAdmin(groupId, user, request.userId()); }
+    @PostMapping("/{groupId}/leave") @ResponseStatus(HttpStatus.NO_CONTENT)
+    void leave(@PathVariable Long groupId, @RequestAttribute("currentUser") AppUser user) { service.leave(groupId, user); }
+
+    @GetMapping("/{groupId}/members")
+    List<UserSummary> members(@PathVariable Long groupId) {
+        return groups.findWithMembersById(groupId).orElseThrow(() -> new IllegalArgumentException("Group not found")).getMembers().stream()
+            .sorted(Comparator.comparing(AppUser::getId)).map(user -> new UserSummary(user.getId(), user.getName(), user.getEmail())).toList();
     }
     @PostMapping("/{groupId}/members")
     AddMemberResponse addMember(@PathVariable Long groupId, @RequestAttribute("currentUser") AppUser inviter, @Valid @RequestBody AddMemberRequest request) {
-        ExpenseGroup group = findGroup(groupId);
-        String email = request.email().trim().toLowerCase(Locale.ROOT);
-        // Someone who has not verified this address yet joins through the invitation, once they prove they own it.
-        var existingUser = users.findByEmail(email).filter(AppUser::isEmailVerified);
-        if (existingUser.isPresent()) { group.addMember(existingUser.get()); groups.save(group); return new AddMemberResponse("ADDED", "Registered user added to group"); }
-        var invitation = invitations.create(group, inviter, email); return new AddMemberResponse("INVITED", "Invitation created", invitation.getToken());
+        return new AddMemberResponse(service.addMember(groupId, inviter, request.email()) ? "ADDED" : "INVITED");
     }
-    @GetMapping("/{groupId}/members")
-    List<UserSummary> members(@PathVariable Long groupId) {
-        return findGroup(groupId).getMembers().stream().map(user -> new UserSummary(user.getId(), user.getName(), user.getEmail())).toList();
+    @DeleteMapping("/{groupId}/members/{userId}") @ResponseStatus(HttpStatus.NO_CONTENT)
+    void removeMember(@PathVariable Long groupId, @PathVariable Long userId, @RequestAttribute("currentUser") AppUser user) { service.removeMember(groupId, user, userId); }
+
+    record GroupRequest(@NotBlank(message = "Enter a group name") @Size(max = 255, message = "Group name is too long") String name) { }
+    record ArchiveRequest(@NotNull Boolean archived) { }
+    record AdminRequest(@NotNull(message = "Choose a member") Long userId) { }
+    record AddMemberRequest(@Email(message = "Enter a valid email") @NotBlank(message = "Enter an email") String email) { }
+    record AddMemberResponse(String status) { }
+    record GroupSummary(Long id, String name, int memberCount, Long adminUserId, boolean archived) {
+        static GroupSummary of(ExpenseGroup group) { return new GroupSummary(group.getId(), group.getName(), group.getMembers().size(), group.getAdmin().getId(), group.isArchived()); }
     }
-    ExpenseGroup findGroup(Long id) { return groups.findWithMembersById(id).orElseThrow(() -> new IllegalArgumentException("Group not found")); }
-    record CreateGroupRequest(@NotBlank String name) { }
-    record AddMemberRequest(@Email @NotBlank String email) { }
-    record AddMemberResponse(String status, String message, String invitationToken) { AddMemberResponse(String status, String message) { this(status, message, null); } }
-    record GroupSummary(Long id, String name, int memberCount) { }
 }

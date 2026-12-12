@@ -1,0 +1,39 @@
+/* Phase 2: expense details, payments, group controls and the account page. */
+.app-header .link{font-weight:700}
+.action{padding:8px 13px;border-radius:10px;font-size:13px;background:linear-gradient(135deg,#6d35e8,#9147ed);color:#fff}
+.action.quiet{background:#f0eaff;color:#5b28cc}
+.action.danger{background:#d92d46;color:#fff}
+.action:disabled{opacity:.6;cursor:default}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.confirm{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;font-weight:650}
+.stack{display:grid;gap:20px;align-content:start;min-width:0}
+
+.expense-item{border-top:1px solid var(--line)}
+.expense-summary{width:100%;display:grid;grid-template-columns:40px minmax(0,1fr) auto 14px;gap:11px;align-items:center;padding:16px 4px;text-align:left;background:transparent;color:inherit;font-weight:400;border-radius:12px}
+.expense-summary:hover{background:#faf9ff}
+.expense-text b,.expense-text small{display:block;overflow-wrap:anywhere}
+.expense-text small,.expense-detail small,.payment-row small{color:var(--muted);font-size:12px;margin-top:4px}
+.chevron{color:var(--muted)}
+.expense-detail{padding:0 4px 18px 55px;font-size:14px}
+.expense-detail p{margin:0 0 8px}
+.notes{white-space:pre-wrap;overflow-wrap:anywhere}
+.expense-detail ul{list-style:none;margin:0;padding:0}
+.expense-detail li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px dashed var(--line)}
+
+.payment-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 14px;padding:12px 0}
+.payment-row+.payment-row{border-top:1px solid var(--line)}
+.payment-row p{margin:0!important;line-height:1.5}
+.payment-row small{display:block;letter-spacing:0!important;font-weight:500!important}
+.payment-row .actions{margin:0}
+.pay-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end;width:100%}
+.pay-form label{flex:1 1 130px}
+
+.badge{margin-left:7px;padding:2px 7px;border-radius:999px;background:#e6f7ef;color:#0c6b4d;font-size:10px;vertical-align:middle}
+.group-actions{padding-top:16px;border-top:1px solid var(--line)}
+.archived-note{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 16px;border-radius:12px;background:#fff6dc;color:#6b4e00}
+.account-card{margin-top:18px}
+.account-card form,.account-card label{margin-bottom:12px}
+.account-card form{display:grid;gap:14px;justify-items:start}
+.account-card form label{width:100%;margin:0}
+textarea{font:inherit;padding:12px 13px;border:1px solid #dfdce9;border-radius:11px;resize:vertical}
+@media(max-width:700px){.expense-detail{padding-left:4px}}
