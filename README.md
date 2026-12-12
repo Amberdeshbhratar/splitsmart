@@ -19,7 +19,9 @@ The API is available at `http://localhost:8080/api`. Swagger UI is at `/swagger-
 
 ## Core endpoints
 
-- `POST /api/auth/register` and `POST /api/auth/login` — create an account or receive a JWT
+- `POST /api/auth/register` — create an account and email a 6-digit code
+- `POST /api/auth/verify-email` — confirm the code and receive a JWT (`POST /api/auth/resend-code` sends a new one)
+- `POST /api/auth/login` — receive a JWT
 - `POST /api/groups` — create a group
 - `POST /api/groups/{groupId}/members` — invite/add a registered user by email
 - `POST /api/groups/{groupId}/expenses` — record an equal split expense
@@ -28,10 +30,12 @@ The API is available at `http://localhost:8080/api`. Swagger UI is at `/swagger-
 
 ## Authentication and invitations
 
-All `/api/groups/**` routes require `Authorization: Bearer <accessToken>`. Member emails are normalized and unique. If an entered email belongs to an existing user, they join immediately. Otherwise a pending invitation is stored. Signing up with that same email automatically joins the invited groups.
+All `/api/groups/**` routes require `Authorization: Bearer <accessToken>`, and only members can use a group's routes; everyone else gets a 404. If an invited email belongs to a verified user, they join immediately. Otherwise a pending invitation is stored for 7 days, and the person joins once they sign up and verify that email. Login and code attempts are rate limited in memory, per server instance.
 
-Set `MAIL_ENABLED=true` and Spring Mail SMTP variables before sending real emails. In local development, invitation content is printed to the backend console instead of being sent.
+Set `MAIL_PROVIDER` to `resend` (`RESEND_API_KEY`, `RESEND_FROM`) or `gmail` (`SPRING_MAIL_*`, `MAIL_FROM`) to send real emails. The production profile always uses Resend, and **nobody can sign up there unless it can deliver the verification code**. Locally, emails, including codes, are printed to the backend console.
+
+`JWT_SECRET` must be a private random value of at least 32 characters and is required in production. Without it, local development uses a random key and logs everyone out on restart.
 
 ## Intentional first-milestone boundary
 
-Notifications, exact/percentage splits, settlement persistence, and payment-gateway webhooks are planned next.
+Notifications, separate settlement records, and payment-gateway webhooks are planned next.

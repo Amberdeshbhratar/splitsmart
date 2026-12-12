@@ -1,10 +1,12 @@
 package com.amber.splitsmart.auth;
 
+import com.amber.splitsmart.common.ApiErrors;
 import com.amber.splitsmart.user.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
+import org.springframework.web.cors.CorsUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /** Small, explicit JWT guard without a Spring Security filter chain. */
@@ -20,22 +22,21 @@ public class JwtRequestInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+        // Browsers send CORS preflight checks without a token; they never reach a controller.
+        if (CorsUtils.isPreFlightRequest(request)) return true;
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header == null || !header.startsWith("Bearer ")) {
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "A bearer token is required");
-            return false;
+            return ApiErrors.reject(response, HttpServletResponse.SC_UNAUTHORIZED, "A bearer token is required");
         }
         try {
             var user = users.findById(jwt.userId(header.substring(7))).orElse(null);
             if (user == null) {
-                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "User no longer exists");
-                return false;
+                return ApiErrors.reject(response, HttpServletResponse.SC_UNAUTHORIZED, "User no longer exists");
             }
             request.setAttribute("currentUser", user);
             return true;
         } catch (RuntimeException exception) {
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired token");
-            return false;
+            return ApiErrors.reject(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired token");
         }
     }
 }

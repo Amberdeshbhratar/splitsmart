@@ -1,28 +1,42 @@
 package com.amber.splitsmart.auth;
+
 import com.amber.splitsmart.user.AppUser;
-import com.amber.splitsmart.user.UserRepository;
-import com.amber.splitsmart.invitation.InvitationService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import java.util.Locale;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+
 @RestController @RequestMapping("/api/auth")
 public class AuthController {
-    private final UserRepository users; private final PasswordEncoder passwords; private final JwtService jwt; private final InvitationService invitations;
-    AuthController(UserRepository users, PasswordEncoder passwords, JwtService jwt, InvitationService invitations) { this.users = users; this.passwords = passwords; this.jwt = jwt; this.invitations = invitations; }
-    @PostMapping("/register") @ResponseStatus(HttpStatus.CREATED) AuthResponse register(@Valid @RequestBody Credentials body) {
-        if (users.findByEmail(body.email().trim().toLowerCase(Locale.ROOT)).isPresent()) throw new IllegalStateException("An account already exists for this email");
-        AppUser user = users.save(new AppUser(body.name(), body.email(), passwords.encode(body.password()))); invitations.acceptPendingInvitations(user); return response(user);
+    private final AuthService auth; private final JwtService jwt;
+    AuthController(AuthService auth, JwtService jwt) { this.auth = auth; this.jwt = jwt; }
+
+    @PostMapping("/register") @ResponseStatus(HttpStatus.ACCEPTED)
+    VerificationRequired register(@Valid @RequestBody RegisterRequest body, HttpServletRequest request) {
+        return new VerificationRequired(auth.register(body.name().trim(), body.email(), body.password(), request.getRemoteAddr()).getEmail(), true);
     }
-    @PostMapping("/login") AuthResponse login(@Valid @RequestBody LoginRequest body) {
-        AppUser user = users.findByEmail(body.email().trim().toLowerCase(Locale.ROOT)).orElseThrow(() -> new IllegalArgumentException("Invalid email or password"));
-        if (!passwords.matches(body.password(), user.getPasswordHash())) throw new IllegalArgumentException("Invalid email or password"); return response(user);
+    @PostMapping("/login")
+    AuthResponse login(@Valid @RequestBody LoginRequest body, HttpServletRequest request) {
+        return response(auth.login(body.email(), body.password(), request.getRemoteAddr()));
     }
+    @PostMapping("/verify-email")
+    AuthResponse verifyEmail(@Valid @RequestBody VerifyRequest body, HttpServletRequest request) {
+        return response(auth.verifyEmail(body.email(), body.password(), body.code(), request.getRemoteAddr()));
+    }
+    @PostMapping("/resend-code") @ResponseStatus(HttpStatus.NO_CONTENT)
+    void resendCode(@Valid @RequestBody LoginRequest body, HttpServletRequest request) {
+        auth.resendCode(body.email(), body.password(), request.getRemoteAddr());
+    }
+
     private AuthResponse response(AppUser user) { return new AuthResponse(jwt.createToken(user), user.getId(), user.getName(), user.getEmail()); }
-    record Credentials(@NotBlank String name, @Email @NotBlank String email, @NotBlank String password) { }
-    record LoginRequest(@Email @NotBlank String email, @NotBlank String password) { }
+    record RegisterRequest(@NotBlank(message = "Enter your name") @Size(max = 120, message = "Name is too long") String name,
+                           @Email(message = "Enter a valid email") @NotBlank(message = "Enter your email") String email,
+                           @NotBlank(message = "Enter a password") @Size(min = 8, message = "Password must be at least 8 characters") String password) { }
+    record LoginRequest(@Email(message = "Enter a valid email") @NotBlank(message = "Enter your email") String email, @NotBlank(message = "Enter your password") String password) { }
+    record VerifyRequest(@Email @NotBlank String email, @NotBlank String password, @NotBlank(message = "Enter the code from your email") String code) { }
+    record VerificationRequired(String email, boolean verificationRequired) { }
     record AuthResponse(String accessToken, Long userId, String name, String email) { }
 }
