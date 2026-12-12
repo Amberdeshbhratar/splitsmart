@@ -22,5 +22,7 @@ public class ExpenseController {
         return service.history(groupId);
     }
     record CreateExpenseRequest(@NotBlank String description, @NotNull BigDecimal totalAmount, @NotNull Long paidByUserId, @NotEmpty List<String> participantEmails, SplitType splitType, java.util.Map<String, BigDecimal> allocations) { }
-    record ExpenseSummary(Long id, String description, BigDecimal totalAmount, Long paidByUserId, String paidByName, String paidByEmail, java.time.Instant createdAt) { }
+    record ExpenseSummary(Long id, String description, BigDecimal totalAmount, Long paidByUserId, String paidByName, String paidByEmail, java.time.Instant createdAt, SplitType splitType, List<SplitSummary> splits) { }
+    /** allocation is the value to show in the edit form; owedAmount is what the person actually owes. */
+    record SplitSummary(Long userId, String name, String email, BigDecimal owedAmount, BigDecimal allocation) { }
 }

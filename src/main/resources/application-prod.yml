@@ -11,6 +11,9 @@ spring:
       enabled: false
   flyway:
     enabled: true
+server:
+  # Render and Caddy sit in front of the API; without this every visitor shares the proxy's IP in login limits.
+  forward-headers-strategy: native
 app:
   mail:
     provider: resend

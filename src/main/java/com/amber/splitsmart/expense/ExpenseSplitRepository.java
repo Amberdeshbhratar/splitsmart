@@ -6,5 +6,7 @@ import org.springframework.data.repository.query.Param;
 public interface ExpenseSplitRepository extends JpaRepository<ExpenseSplit, Long> {
     @Query("select split from ExpenseSplit split where split.expense.group.id = :groupId")
     List<ExpenseSplit> findAllByGroupId(@Param("groupId") Long groupId);
+    @Query("select split from ExpenseSplit split join fetch split.user where split.expense.group.id = :groupId order by split.id")
+    List<ExpenseSplit> findAllWithUserByGroupId(@Param("groupId") Long groupId);
     void deleteByExpenseId(Long expenseId);
 }

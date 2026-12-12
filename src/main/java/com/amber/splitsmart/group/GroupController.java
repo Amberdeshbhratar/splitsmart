@@ -36,7 +36,8 @@ public class GroupController {
     AddMemberResponse addMember(@PathVariable Long groupId, @RequestAttribute("currentUser") AppUser inviter, @Valid @RequestBody AddMemberRequest request) {
         ExpenseGroup group = findGroup(groupId);
         String email = request.email().trim().toLowerCase(Locale.ROOT);
-        var existingUser = users.findByEmail(email);
+        // Someone who has not verified this address yet joins through the invitation, once they prove they own it.
+        var existingUser = users.findByEmail(email).filter(AppUser::isEmailVerified);
         if (existingUser.isPresent()) { group.addMember(existingUser.get()); groups.save(group); return new AddMemberResponse("ADDED", "Registered user added to group"); }
         var invitation = invitations.create(group, inviter, email); return new AddMemberResponse("INVITED", "Invitation created", invitation.getToken());
     }
