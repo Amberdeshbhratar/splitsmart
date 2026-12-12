@@ -1,5 +1,6 @@
 package com.amber.splitsmart.expense;
 
+import com.amber.splitsmart.expense.ExpenseController.ExpensePage;
 import com.amber.splitsmart.expense.ExpenseController.ExpenseRequest;
 import com.amber.splitsmart.expense.ExpenseController.ExpenseSummary;
 import com.amber.splitsmart.expense.ExpenseController.SplitSummary;
@@ -12,11 +13,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -114,13 +115,17 @@ public class ExpenseService {
 
     /** Newest first. */
     @Transactional(readOnly = true)
-    public List<ExpenseSummary> history(Long groupId) {
+    public ExpensePage search(Long groupId, ExpenseFilter filter, int page, int size) {
         ExpenseGroup group = groups.findWithMembersById(groupId).orElseThrow(() -> new IllegalArgumentException("Group not found"));
-        var splitsByExpense = splits.findAllWithUserByGroupId(groupId).stream().collect(Collectors.groupingBy(split -> split.getExpense().getId()));
-        return expenses.findByGroup_IdAndDeletedAtIsNull(groupId).stream()
-            .sorted(Comparator.comparing(Expense::getExpenseDate).thenComparing(Expense::getId).reversed())
-            .map(expense -> summarize(group, expense, splitsByExpense.getOrDefault(expense.getId(), List.of())))
-            .toList();
+        var found = expenses.findAll(filter.in(groupId), PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100)));
+        var splitsByExpense = splits.findAllWithUserByExpenseIds(found.map(Expense::getId).toList()).stream().collect(Collectors.groupingBy(split -> split.getExpense().getId()));
+        return new ExpensePage(found.map(expense -> summarize(group, expense, splitsByExpense.getOrDefault(expense.getId(), List.of()))).toList(), found.getTotalElements(), found.hasNext());
+    }
+    @Transactional(readOnly = true)
+    public ExpenseSummary get(Long groupId, Long expenseId) {
+        ExpenseGroup group = groups.findWithMembersById(groupId).orElseThrow(() -> new IllegalArgumentException("Group not found"));
+        Expense expense = expenses.findByIdAndGroup_IdAndDeletedAtIsNull(expenseId, groupId).orElseThrow(() -> new IllegalArgumentException("Expense not found"));
+        return summarize(group, expense, splits.findByExpense_IdOrderById(expenseId));
     }
     private static ExpenseSummary summarize(ExpenseGroup group, Expense expense, List<ExpenseSplit> expenseSplits) {
         // Older expenses did not store a split type. Their exact amounts are known, so reopening them as EXACT keeps every share unchanged.

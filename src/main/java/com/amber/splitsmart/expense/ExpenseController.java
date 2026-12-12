@@ -23,9 +23,12 @@ public class ExpenseController {
     @DeleteMapping("/{expenseId}") @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@PathVariable Long groupId, @PathVariable Long expenseId, @RequestAttribute("currentUser") AppUser user) { service.delete(groupId, expenseId, user); }
     @GetMapping
-    List<ExpenseSummary> history(@PathVariable Long groupId) { return service.history(groupId); }
+    ExpensePage search(@PathVariable Long groupId, ExpenseFilter filter, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) { return service.search(groupId, filter, page, size); }
+    @GetMapping("/{expenseId}")
+    ExpenseSummary get(@PathVariable Long groupId, @PathVariable Long expenseId) { return service.get(groupId, expenseId); }
 
     record ExpenseId(Long id) { }
+    record ExpensePage(List<ExpenseSummary> items, long total, boolean hasMore) { }
     record ExpenseRequest(@NotBlank(message = "Enter a description") @Size(max = 255, message = "Description is too long") String description,
                           @NotNull(message = "Enter an amount") BigDecimal totalAmount, @NotNull(message = "Choose who paid") Long paidByUserId,
                           @NotEmpty(message = "Choose at least one person to split with") List<String> participantEmails, SplitType splitType, Map<String, BigDecimal> allocations,

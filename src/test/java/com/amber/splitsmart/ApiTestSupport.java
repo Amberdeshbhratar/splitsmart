@@ -68,7 +68,7 @@ abstract class ApiTestSupport {
         var reply = call(HttpMethod.POST, "/api/groups/" + group + "/expenses", by, expenseBody(description, amount, by.id, type, allocations, people));
         assertEquals(201, reply.status, String.valueOf(reply.body)); return reply.body.get("id").asLong();
     }
-    JsonNode history(Person by, long group) throws Exception { return call(HttpMethod.GET, "/api/groups/" + group + "/expenses", by, null).body; }
+    JsonNode history(Person by, long group) throws Exception { return call(HttpMethod.GET, "/api/groups/" + group + "/expenses?size=100", by, null).body.get("items"); }
     JsonNode find(JsonNode list, long id) { for (JsonNode item : list) if (item.get("id").asLong() == id) return item; return fail("Expense missing"); }
     List<String> search(Person by, String q) throws Exception { return mapEmails(call(HttpMethod.GET, "/api/users/search?q=" + q.replace("%", "%25"), by, null).body); }
     List<String> mapEmails(JsonNode list) { List<String> emails = new ArrayList<>(); list.forEach(item -> emails.add(item.get("email").asText())); return emails; }

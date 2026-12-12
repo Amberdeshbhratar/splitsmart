@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { BedDouble, Car, Clapperboard, HeartPulse, ReceiptText, ShoppingBag, Tag, Utensils } from 'lucide-react';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 
@@ -6,7 +7,8 @@ export const money = n => new Intl.NumberFormat('en-IN', { style: 'currency', cu
 export const day = value => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export async function api(path, { method = 'GET', token, body } = {}) {
-  const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, ...(body && { body: JSON.stringify(body) }) });
+  const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, ...(body && { body: JSON.stringify(body) }) })
+    .catch(() => { throw Error('Can’t reach SplitSmart. Check your connection and try again.'); });
   const d = r.status === 204 ? null : await r.json().catch(() => ({}));
   if (!r.ok) {
     if (r.status === 401 && token) window.dispatchEvent(new Event('splitsmart-session-expired'));
@@ -15,7 +17,7 @@ export async function api(path, { method = 'GET', token, body } = {}) {
   return d;
 }
 
-export const CATEGORIES = { FOOD: ['🍽️', 'Food'], TRAVEL: ['🚕', 'Travel'], STAY: ['🏨', 'Stay'], SHOPPING: ['🛍️', 'Shopping'], BILLS: ['🧾', 'Bills'], ENTERTAINMENT: ['🎬', 'Entertainment'], HEALTH: ['💊', 'Health'], OTHER: ['₹', 'Other'] };
+export const CATEGORIES = { FOOD: [Utensils, 'Food'], TRAVEL: [Car, 'Travel'], STAY: [BedDouble, 'Stay'], SHOPPING: [ShoppingBag, 'Shopping'], BILLS: [ReceiptText, 'Bills'], ENTERTAINMENT: [Clapperboard, 'Entertainment'], HEALTH: [HeartPulse, 'Health'], OTHER: [Tag, 'Other'] };
 
 export const Avatar = ({ name }) => <span className="avatar">{(name || '?')[0]?.toUpperCase()}</span>;
 

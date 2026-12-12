@@ -27,7 +27,8 @@ The API is available at `http://localhost:8080/api`. Swagger UI is at `/swagger-
 - `POST /api/groups` — create a group
 - `POST /api/groups/{groupId}/members` — invite/add a registered user by email
 - `POST /api/groups/{groupId}/leave`, `DELETE .../members/{userId}`, `PUT .../admin`, `PUT .../archive` — manage a group
-- `GET|POST /api/groups/{groupId}/expenses`, `PUT|DELETE .../expenses/{expenseId}` — expenses with a date, category, notes and equal, share, exact or adjusted splits
+- `POST /api/groups/{groupId}/expenses`, `GET|PUT|DELETE .../expenses/{expenseId}` — expenses with a date, category, notes and equal, share, exact or adjusted splits
+- `GET /api/groups/{groupId}/expenses?q=&category=&paidBy=&from=&to=&page=0&size=20` — search expenses, newest first; returns `items`, `total` and `hasMore`
 - `GET|POST /api/groups/{groupId}/settlements`, `POST .../{id}/confirm`, `POST .../{id}/decline`, `DELETE .../{id}` — record and confirm payments
 - `GET /api/groups/{groupId}/balances` — view net balances
 - `GET /api/groups/{groupId}/settlement-suggestions` — minimum debt transfers
@@ -49,3 +50,10 @@ People can leave, be removed or delete their account only with a zero balance an
 ## Intentional first-milestone boundary
 
 Notifications and payment-gateway webhooks are planned next.
+
+## Web app
+
+- Every page has its own address. The host must serve `index.html` for unknown paths: `frontend/vercel.json` and `frontend/Caddyfile` do this.
+- The app can be installed on a phone or computer from the browser menu (HTTPS only). It opens offline, but balances and expenses need a connection: account data is never cached.
+- `frontend/src/split.js` previews a split and must follow the same rounding rules as `ExpenseService`. Run `npm test` in `frontend` after changing either.
+- Colours, spacing and breakpoints are in `frontend/src/app.css`.
