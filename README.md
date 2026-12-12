@@ -22,9 +22,13 @@ The API is available at `http://localhost:8080/api`. Swagger UI is at `/swagger-
 - `POST /api/auth/register` — create an account and email a 6-digit code
 - `POST /api/auth/verify-email` — confirm the code and receive a JWT (`POST /api/auth/resend-code` sends a new one)
 - `POST /api/auth/login` — receive a JWT
+- `POST /api/auth/forgot-password` and `POST /api/auth/reset-password` — reset a password with an emailed 8-digit code
+- `PUT /api/account`, `PUT /api/account/password`, `POST /api/account/delete` — manage your account
 - `POST /api/groups` — create a group
 - `POST /api/groups/{groupId}/members` — invite/add a registered user by email
-- `POST /api/groups/{groupId}/expenses` — record an equal split expense
+- `POST /api/groups/{groupId}/leave`, `DELETE .../members/{userId}`, `PUT .../admin`, `PUT .../archive` — manage a group
+- `GET|POST /api/groups/{groupId}/expenses`, `PUT|DELETE .../expenses/{expenseId}` — expenses with a date, category, notes and equal, share, exact or adjusted splits
+- `GET|POST /api/groups/{groupId}/settlements`, `POST .../{id}/confirm`, `POST .../{id}/decline`, `DELETE .../{id}` — record and confirm payments
 - `GET /api/groups/{groupId}/balances` — view net balances
 - `GET /api/groups/{groupId}/settlement-suggestions` — minimum debt transfers
 
@@ -36,6 +40,12 @@ Set `MAIL_PROVIDER` to `resend` (`RESEND_API_KEY`, `RESEND_FROM`) or `gmail` (`S
 
 `JWT_SECRET` must be a private random value of at least 32 characters and is required in production. Without it, local development uses a random key and logs everyone out on restart.
 
+## Payments and leaving a group
+
+A payment recorded by the person who paid changes balances only after the person who was paid confirms it. One recorded by the person who was paid counts at once. Nobody can record more than is owed.
+
+People can leave, be removed or delete their account only with a zero balance and no unconfirmed payments. Expenses that include someone who left are then locked. The group admin starts as its creator and must hand over before leaving. Archived groups are read-only. Deleted expenses are hidden, not erased.
+
 ## Intentional first-milestone boundary
 
-Notifications, separate settlement records, and payment-gateway webhooks are planned next.
+Notifications and payment-gateway webhooks are planned next.

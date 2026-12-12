@@ -1,28 +1,37 @@
 package com.amber.splitsmart.expense;
+
+import com.amber.splitsmart.user.AppUser;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
-import org.springframework.transaction.annotation.Transactional;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+
 @RestController @RequestMapping("/api/groups/{groupId}/expenses")
 public class ExpenseController {
     private final ExpenseService service;
     ExpenseController(ExpenseService service) { this.service = service; }
+
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
-    Expense create(@PathVariable Long groupId, @Valid @RequestBody CreateExpenseRequest request) { return service.createExpense(groupId, request.description(), request.totalAmount(), request.paidByUserId(), request.participantEmails(), request.splitType(), request.allocations()); }
+    ExpenseId create(@PathVariable Long groupId, @Valid @RequestBody ExpenseRequest request) { return new ExpenseId(service.create(groupId, request).getId()); }
     @PutMapping("/{expenseId}")
-    Expense update(@PathVariable Long groupId, @PathVariable Long expenseId, @Valid @RequestBody CreateExpenseRequest request) { return service.updateExpense(groupId, expenseId, request.description(), request.totalAmount(), request.paidByUserId(), request.participantEmails(), request.splitType(), request.allocations()); }
+    ExpenseId update(@PathVariable Long groupId, @PathVariable Long expenseId, @Valid @RequestBody ExpenseRequest request) { return new ExpenseId(service.update(groupId, expenseId, request).getId()); }
+    @DeleteMapping("/{expenseId}") @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@PathVariable Long groupId, @PathVariable Long expenseId, @RequestAttribute("currentUser") AppUser user) { service.delete(groupId, expenseId, user); }
     @GetMapping
-    @Transactional(readOnly = true)
-    List<ExpenseSummary> history(@PathVariable Long groupId) {
-        return service.history(groupId);
-    }
-    record CreateExpenseRequest(@NotBlank String description, @NotNull BigDecimal totalAmount, @NotNull Long paidByUserId, @NotEmpty List<String> participantEmails, SplitType splitType, java.util.Map<String, BigDecimal> allocations) { }
-    record ExpenseSummary(Long id, String description, BigDecimal totalAmount, Long paidByUserId, String paidByName, String paidByEmail, java.time.Instant createdAt, SplitType splitType, List<SplitSummary> splits) { }
+    List<ExpenseSummary> history(@PathVariable Long groupId) { return service.history(groupId); }
+
+    record ExpenseId(Long id) { }
+    record ExpenseRequest(@NotBlank(message = "Enter a description") @Size(max = 255, message = "Description is too long") String description,
+                          @NotNull(message = "Enter an amount") BigDecimal totalAmount, @NotNull(message = "Choose who paid") Long paidByUserId,
+                          @NotEmpty(message = "Choose at least one person to split with") List<String> participantEmails, SplitType splitType, Map<String, BigDecimal> allocations,
+                          LocalDate expenseDate, ExpenseCategory category, @Size(max = 1000, message = "Notes can have at most 1000 characters") String notes) { }
+    /** locked means someone in it has left the group, so it can no longer change. */
+    record ExpenseSummary(Long id, String description, BigDecimal totalAmount, Long paidByUserId, String paidByName, String paidByEmail, Instant createdAt, LocalDate expenseDate, ExpenseCategory category, String notes, boolean locked, SplitType splitType, List<SplitSummary> splits) { }
     /** allocation is the value to show in the edit form; owedAmount is what the person actually owes. */
     record SplitSummary(Long userId, String name, String email, BigDecimal owedAmount, BigDecimal allocation) { }
 }

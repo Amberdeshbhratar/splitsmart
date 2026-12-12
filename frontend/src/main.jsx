@@ -1,41 +1,94 @@
-import React,{useEffect,useMemo,useState}from'react';
-import{createRoot}from'react-dom/client';
-import'./styles.css';import'./form-fixes.css';import'./dashboard.css';
-const API=import.meta.env.VITE_API_URL||'/api',money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(n||0)),saved=()=>{try{return JSON.parse(localStorage.getItem('splitsmart-auth'))||null}catch{return null}};
-async function api(path,{method='GET',token,body}={}){const r=await fetch(API+path,{method,headers:{'Content-Type':'application/json',...(token&&{Authorization:`Bearer ${token}`})},...(body&&{body:JSON.stringify(body)})}),d=r.status===204?null:await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&token)window.dispatchEvent(new Event('splitsmart-session-expired'));throw Object.assign(Error(d?.message||'Request failed.'),{code:d?.code})}return d}
-const Avatar=({name})=><span className="avatar">{(name||'?')[0]?.toUpperCase()}</span>;
-function Toast({notice,onClose}){if(!notice)return null;return <div className={`toast ${notice.tone||'success'}`} role="status"><span>{notice.tone==='error'?'!':'✓'}</span><p>{notice.message}</p><button onClick={onClose} aria-label="Dismiss notification">×</button></div>}
-function Header({auth,home,logout}){return <header className="app-header"><button className="wordmark" onClick={home}><span className="logo">S</span><b>SplitSmart</b></button><div><Avatar name={auth.name}/><span>{auth.name}</span><button className="link" onClick={logout}>Log out</button></div></header>}
-function Auth({done,message}){
-  const[mode,setMode]=useState('login'),[f,setF]=useState({name:'',email:'',password:'',code:''}),[e,setE]=useState(''),[info,setInfo]=useState(message||''),[busy,setBusy]=useState(false);
-  const set=key=>x=>setF({...f,[key]:x.target.value});
-  const go=(next,text='')=>{setMode(next);setE('');setInfo(text)};
-  const credentials={email:f.email,password:f.password};
-  const run=async action=>{setBusy(true);setE('');try{await action()}catch(y){if(y.code==='EMAIL_NOT_VERIFIED')go('verify','Verify your email to finish signing in. Use the code we sent you, or send a new one.');else setE(y.message)}finally{setBusy(false)}};
-  const submit=x=>{x.preventDefault();run(async()=>{
-    if(mode==='login')return done(await api('/auth/login',{method:'POST',body:credentials}));
-    if(mode==='verify')return done(await api('/auth/verify-email',{method:'POST',body:{...credentials,code:f.code}}));
-    await api('/auth/register',{method:'POST',body:{...credentials,name:f.name}});
-    setF({...f,code:''});go('verify',`We sent a 6-digit code to ${f.email}.`);
-  })};
-  const resend=()=>run(async()=>{await api('/auth/resend-code',{method:'POST',body:credentials});setInfo(`We sent a new code to ${f.email}.`)});
-  const title={login:'Sign in',register:'Create account',verify:'Verify your email'}[mode];
-  return <main className="auth"><section className="pitch"><span className="logo">S</span><h1>SplitSmart</h1><h2>Spend together.<br/>Settle simply.</h2></section><section className="login"><p className="eyebrow">WELCOME</p><h2>{title}</h2>{info&&<p role="status">{info}</p>}
-    <form onSubmit={submit}>
-      {mode==='register'&&<label>Name<input required maxLength="120" autoComplete="name" value={f.name} onChange={set('name')}/></label>}
-      {mode!=='verify'&&<><label>Email<input required type="email" autoComplete="email" value={f.email} onChange={set('email')}/></label><label>Password<input required type="password" minLength={mode==='register'?8:undefined} autoComplete={mode==='register'?'new-password':'current-password'} placeholder={mode==='register'?'At least 8 characters':undefined} value={f.password} onChange={set('password')}/></label></>}
-      {mode==='verify'&&<label>6-digit code<input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6" value={f.code} onChange={set('code')}/></label>}
-      {e&&<p className="error" role="alert">{e}</p>}
-      <button disabled={busy}>{mode==='verify'?'Verify and continue':title}</button>
-    </form>
-    {mode==='verify'&&<p><button className="link" disabled={busy} onClick={resend}>Send a new code</button></p>}
-    <button className="link" onClick={()=>go(mode==='login'?'register':'login')}>{mode==='login'?'Create an account':'Sign in instead'}</button>
-  </section></main>
+import React, { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import './styles.css';
+import './form-fixes.css';
+import './dashboard.css';
+import './features.css';
+import Account from './Account.jsx';
+import Auth from './Auth.jsx';
+import ExpenseEditor from './ExpenseEditor.jsx';
+import GroupPage from './GroupPage.jsx';
+import { api, Avatar } from './shared.jsx';
+
+const KEY = 'splitsmart-auth';
+const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
+
+function Toast({ notice, onClose }) {
+  if (!notice) return null;
+  return <div className={`toast ${notice.tone || 'success'}`} role="status"><span>{notice.tone === 'error' ? '!' : '✓'}</span><p>{notice.message}</p><button onClick={onClose} aria-label="Dismiss notification">×</button></div>;
 }
-function Groups({groups,open,create}){const[n,setN]=useState('');return <main className="page"><section className="home-hero"><div><p className="eyebrow">YOUR SPACE</p><h1>Groups</h1><p>Everything you share, in one calm place.</p></div><form className="create-inline" onSubmit={e=>{e.preventDefault();if(n.trim()){create(n);setN('')}}}><input value={n} onChange={e=>setN(e.target.value)} placeholder="e.g. Goa trip"/><button>Create group</button></form></section><section className="groups-grid">{groups.map(g=><button className="group-card" key={g.id} onClick={()=>open(g.id)}><span className="group-card-icon">{g.name[0]}</span><div><h2>{g.name}</h2><p>{g.memberCount} member{g.memberCount===1?'':'s'}</p></div><span className="open-arrow">→</span></button>)}</section></main>}
-function InvitePeople({token,onInvite}){const[q,setQ]=useState(''),[items,setItems]=useState([]),valid=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q.trim());useEffect(()=>{if(q.trim().length<2)return setItems([]);let ok=true;const t=setTimeout(async()=>{try{const r=await api(`/users/search?q=${encodeURIComponent(q)}`,{token});if(ok)setItems(r)}catch{}},180);return()=>{ok=false;clearTimeout(t)}},[q,token]);const go=email=>{onInvite(email);setQ('');setItems([])};return <div className="picker invite-picker"><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Name or full email"/>{(items.length||valid)&&<div className="suggestions">{items.map(p=><button className="person" type="button" key={p.email} onClick={()=>go(p.email)}><b>{p.name}</b><small>{p.email}</small></button>)}{valid&&!items.some(p=>p.email===q)&&<button className="person invite-action" type="button" onClick={()=>go(q.trim())}><b>Invite {q.trim()}</b><small>Send an invitation by email</small></button>}</div>}</div>}
-function Editor({group,members,auth,expense,onBack,save}){const[f,setF]=useState({description:expense?.description||'',amount:expense?.totalAmount||'',payer:String(expense?.paidByUserId||auth.userId)}),[picked,setPicked]=useState(()=>expense?expense.splits.map(p=>members.find(m=>m.id===p.userId)).filter(Boolean):members.filter(m=>m.email===auth.email)),[type,setType]=useState(expense?.splitType||'EQUAL'),[values,setValues]=useState(()=>Object.fromEntries((expense?.splits||[]).filter(p=>p.allocation!=null).map(p=>[p.email,p.allocation]))),[e,setE]=useState('');const toggle=m=>setPicked(p=>p.some(x=>x.id===m.id)?p.filter(x=>x.id!==m.id):[...p,m]);const label=type==='SHARES'?'Shares':type==='EXACT'?'Amount owed':'Adjustment';return <main className="page narrow-page"><button className="back" onClick={onBack}>← Back to {group.name}</button><section className="expense-page-card"><p className="eyebrow">{expense?'EDIT EXPENSE':'NEW EXPENSE'}</p><h1>{expense?'Edit expense':'Add an expense'}</h1><form onSubmit={async x=>{x.preventDefault();try{await save({description:f.description,totalAmount:Number(f.amount),paidByUserId:Number(f.payer),participantEmails:picked.map(m=>m.email),splitType:type,allocations:Object.fromEntries(picked.map(m=>[m.email,Number(values[m.email]||0)]))});onBack()}catch(y){setE(y.message)}}}><label>Description<input required value={f.description} onChange={x=>setF({...f,description:x.target.value})} placeholder="e.g. Dinner at Toit"/></label><div className="form-row"><label>Amount<input required min="0.01" step="0.01" type="number" value={f.amount} onChange={x=>setF({...f,amount:x.target.value})}/></label><label>Paid by<select value={f.payer} onChange={x=>setF({...f,payer:x.target.value})}>{members.map(m=><option value={m.id} key={m.id}>{m.id===auth.userId?'You':m.name}</option>)}</select></label></div><fieldset className="member-picker"><legend>Split with</legend>{members.map(m=><button type="button" className={picked.some(x=>x.id===m.id)?'member-choice selected':'member-choice'} key={m.id} onClick={()=>toggle(m)}>{picked.some(x=>x.id===m.id)?'✓ ':''}{m.id===auth.userId?'You':m.name}</button>)}</fieldset><div className="split-tabs">{[['EQUAL','Equally'],['SHARES','By shares'],['EXACT','Exact amounts'],['ADJUSTMENT','By adjustment']].map(([key,name])=><button className={type===key?'chosen':''} type="button" key={key} onClick={()=>setType(key)}>{name}</button>)}</div><p className="split-help">{type==='EQUAL'&&'The total is divided evenly between the selected people.'}{type==='SHARES'&&'Give each person shares; more shares means a larger portion.'}{type==='EXACT'&&'Enter what each selected person owes. The amounts must total the bill.'}{type==='ADJUSTMENT'&&'Add or subtract an amount for someone; the rest is divided evenly.'}</p>{type!=='EQUAL'&&<div className="allocation-list">{picked.map(m=><label key={m.id}>{m.id===auth.userId?'You':m.name}<input required type="number" step="0.01" min={type==='ADJUSTMENT'?undefined:'0'} value={values[m.email]??''} onChange={x=>setValues({...values,[m.email]:x.target.value})} placeholder={label}/></label>)}</div>}{e&&<p className="error">{e}</p>}<button>Save expense</button></form></section></main>}
-function ExpenseRow({x,auth,edit}){return <article className="expense-row"><span className="expense-mark">₹</span><div><b>{x.description}</b><small>{x.paidByEmail===auth.email?'You':x.paidByName} paid {money(x.totalAmount)} · {new Date(x.createdAt).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</small></div><strong>{money(x.totalAmount)}</strong><button className="icon-edit" onClick={()=>edit(x)}>Edit</button></article>}
-function Detail({group,data,auth,back,add,editGroup,invite,editExpense,settle}){const[n,setN]=useState(group.name),[editing,setEditing]=useState(false),names=useMemo(()=>Object.fromEntries(data.members.map(m=>[m.id,m.name])),[data.members]);return <main className="page"><button className="back" onClick={back}>← All groups</button><header className="detail-hero"><div><p className="eyebrow">GROUP</p>{editing?<form className="rename-group" onSubmit={e=>{e.preventDefault();editGroup(n);setEditing(false)}}><input value={n} onChange={e=>setN(e.target.value)}/><button>Save</button></form>:<><h1>{group.name} <button className="title-edit" onClick={()=>setEditing(true)}>Edit</button></h1><p>{group.memberCount} people sharing expenses</p></>}</div><button className="add-expense-button" onClick={add}><span>＋</span>Add expense</button></header><section className="balance-strip"><article><small>YOU ARE OWED</small><strong>{money(data.yourBalance>0?data.yourBalance:0)}</strong></article><article><small>YOU OWE</small><strong className="red">{money(data.yourBalance<0?-data.yourBalance:0)}</strong></article><article className="settle"><small>SETTLE UP</small>{data.suggestions.length?data.suggestions.map((s,i)=><div className="settlement" key={i}><p><b>{names[s.payerUserId]}</b> pays <b>{names[s.payeeUserId]}</b> <strong>{money(s.amount)}</strong></p><button onClick={()=>settle(s)}>Record payment</button></div>):<p>✓ Everyone is settled up.</p>}</article></section><section className="detail-layout"><section className="card activity"><div className="section-heading"><div><p className="eyebrow">ACTIVITY</p><h2>All expenses</h2></div><span>{data.expenses.length} total</span></div>{data.expenses.map(x=><ExpenseRow key={x.id} x={x} auth={auth} edit={editExpense}/>)}</section><aside className="card members-card"><p className="eyebrow">PEOPLE</p><h2>Add people</h2><InvitePeople token={auth.accessToken} onInvite={invite}/><div className="people-list">{data.members.map(m=><div className="person-line" key={m.id}><Avatar name={m.name}/><div><b>{m.id===auth.userId?'You':m.name}</b><small>{m.email}</small></div></div>)}</div></aside></section></main>}
-function Dashboard({auth,logout}){const[groups,setGroups]=useState([]),[active,setActive]=useState(),[data,setData]=useState({members:[],expenses:[],suggestions:[],yourBalance:0}),[page,setPage]=useState('groups'),[editing,setEditing]=useState(),[notice,setNotice]=useState();const notify=(message,tone='success')=>{setNotice({message,tone});window.setTimeout(()=>setNotice(null),3600)};const groupsLoad=async()=>setGroups(await api('/groups',{token:auth.accessToken}));const open=async id=>{const gs=await api('/groups',{token:auth.accessToken}),[m,b,s,e]=await Promise.all(['members','balances','settlement-suggestions','expenses'].map(x=>api(`/groups/${id}/${x}`,{token:auth.accessToken})));setGroups(gs);setActive(gs.find(g=>g.id===id));setData({members:m,expenses:e,suggestions:s,yourBalance:Number(b[auth.userId]||0)});setPage('detail')};useEffect(()=>{groupsLoad().catch(e=>notify(e.message,'error'))},[]);const create=async name=>{try{const g=await api('/groups',{method:'POST',token:auth.accessToken,body:{name}});notify('Group created successfully');open(g.id)}catch(e){notify(e.message,'error')}};const save=async body=>{try{await api(`/groups/${active.id}/expenses${editing?`/${editing.id}`:''}`,{method:editing?'PUT':'POST',token:auth.accessToken,body});notify(editing?'Expense updated':'Expense added to the group');setEditing();await open(active.id)}catch(e){notify(e.message,'error');throw e}};const rename=async name=>{try{await api(`/groups/${active.id}`,{method:'PUT',token:auth.accessToken,body:{name}});notify('Group name updated');await open(active.id)}catch(e){notify(e.message,'error')}};const invite=async email=>{try{const r=await api(`/groups/${active.id}/members`,{method:'POST',token:auth.accessToken,body:{email}});notify(r.status==='ADDED'?'Member added to the group':'Invitation email sent');await open(active.id)}catch(e){notify(e.message,'error')}};const settle=async s=>{try{await api(`/groups/${active.id}/settle-up`,{method:'POST',token:auth.accessToken,body:{payerUserId:s.payerUserId,payeeUserId:s.payeeUserId,amount:s.amount}});notify('Payment recorded — balances updated');await open(active.id)}catch(e){notify(e.message,'error')}};return <div className="plain-shell"><Header auth={auth} home={()=>setPage('groups')} logout={logout}/><Toast notice={notice} onClose={()=>setNotice(null)}/>{page==='groups'&&<Groups groups={groups} open={open} create={create}/>} {page==='detail'&&active&&<Detail group={active} data={data} auth={auth} back={()=>setPage('groups')} add={()=>{setEditing();setPage('editor')}} editGroup={rename} invite={invite} editExpense={x=>{setEditing(x);setPage('editor')}} settle={settle}/>} {page==='editor'&&<Editor group={active} members={data.members} auth={auth} expense={editing} onBack={()=>setPage('detail')} save={save}/>}</div>}
-function App(){const[a,setA]=useState(saved),[message,setMessage]=useState('');useEffect(()=>{const expired=()=>{localStorage.removeItem('splitsmart-auth');setMessage('Your session expired. Please sign in again.');setA(null)};window.addEventListener('splitsmart-session-expired',expired);return()=>window.removeEventListener('splitsmart-session-expired',expired)},[]);return a?<Dashboard auth={a} logout={()=>{localStorage.clear();setMessage('');setA(null)}}/>:<Auth message={message} done={v=>{localStorage.setItem('splitsmart-auth',JSON.stringify(v));setA(v)}}/>}createRoot(document.getElementById('root')).render(<App/>);
+
+function Header({ auth, home, account, logout }) {
+  return <header className="app-header"><button className="wordmark" onClick={home}><span className="logo">S</span><b>SplitSmart</b></button><div><Avatar name={auth.name} /><button className="link" onClick={account} aria-label="Your account">{auth.name}</button><button className="link" onClick={logout}>Log out</button></div></header>;
+}
+
+function Groups({ groups, open, create }) {
+  const [n, setN] = useState(''), [showArchived, setShowArchived] = useState(false);
+  const archived = groups.filter(g => g.archived), shown = showArchived ? archived : groups.filter(g => !g.archived);
+  return <main className="page">
+    <section className="home-hero"><div><p className="eyebrow">YOUR SPACE</p><h1>{showArchived ? 'Archived groups' : 'Groups'}</h1><p>Everything you share, in one calm place.</p></div>
+      <form className="create-inline" onSubmit={e => { e.preventDefault(); if (n.trim()) { create(n); setN(''); } }}><input value={n} maxLength="255" onChange={e => setN(e.target.value)} placeholder="e.g. Goa trip" aria-label="New group name" /><button>Create group</button></form></section>
+    <section className="groups-grid">{shown.map(g => <button className="group-card" key={g.id} onClick={() => open(g.id)}><span className="group-card-icon">{g.name[0]}</span><div><h2>{g.name}</h2><p>{g.memberCount} member{g.memberCount === 1 ? '' : 's'}</p></div><span className="open-arrow">→</span></button>)}</section>
+    {(archived.length > 0 || showArchived) && <p><button className="link" onClick={() => setShowArchived(!showArchived)}>{showArchived ? '← Active groups' : `Archived groups (${archived.length})`}</button></p>}
+  </main>;
+}
+
+function Dashboard({ auth, setAuth, logout }) {
+  const [groups, setGroups] = useState([]), [active, setActive] = useState(), [data, setData] = useState(), [page, setPage] = useState('groups'), [editing, setEditing] = useState(), [notice, setNotice] = useState();
+  const notify = (message, tone = 'success') => setNotice({ message, tone });
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), 4500); return () => clearTimeout(t); }, [notice]);
+  const call = (path, method = 'GET', body) => api(path, { method, body, token: auth.accessToken });
+  const load = async id => {
+    const [gs, members, balances, suggestions, expenses, settlements] = await Promise.all([call('/groups'), ...['members', 'balances', 'settlement-suggestions', 'expenses', 'settlements'].map(x => call(`/groups/${id}/${x}`))]);
+    setGroups(gs); setActive(gs.find(g => g.id === id)); setData({ members, expenses, suggestions, settlements, yourBalance: Number(balances[auth.userId] || 0) });
+  };
+  /** Runs a change, then shows either the result or the server's reason. Returns whether it worked. */
+  const run = async (action, message) => { try { const text = await action(); if (message || text) notify(message || text); return true; } catch (e) { notify(e.message, 'error'); return false; } };
+  const open = id => run(async () => { await load(id); setPage('detail'); });
+  const home = () => { setPage('groups'); run(async () => { setGroups(await call('/groups')); }); };
+  useEffect(() => { home(); }, []);
+  const path = active && `/groups/${active.id}`;
+  const change = (action, message) => run(async () => { const text = await action(); await load(active.id); return typeof text === 'string' ? text : undefined; }, message);
+
+  const save = async body => {
+    await call(`${path}/expenses${editing ? `/${editing.id}` : ''}`, editing ? 'PUT' : 'POST', body);
+    notify(editing ? 'Expense updated' : 'Expense added to the group'); await load(active.id);
+  };
+  const pay = (s, amount) => change(async () => {
+    const p = await call(`${path}/settlements`, 'POST', { payerUserId: s.payerUserId, payeeUserId: s.payeeUserId, amount });
+    return p.status === 'PENDING' ? `Payment recorded. ${p.payeeName} needs to confirm it.` : 'Payment recorded. Balances updated.';
+  });
+  const resolve = (p, how) => change(() => how === 'cancel' ? call(`${path}/settlements/${p.id}`, 'DELETE') : call(`${path}/settlements/${p.id}/${how}`, 'POST'), { confirm: 'Payment confirmed', decline: 'Payment removed', cancel: 'Payment cancelled' }[how]);
+  const groupAction = (what, member) => {
+    if (what === 'leave') return run(async () => { await call(`${path}/leave`, 'POST'); home(); }, `You left ${active.name}`);
+    if (what === 'admin') return change(() => call(`${path}/admin`, 'PUT', { userId: member.id }), `${member.name} is now the admin`);
+    if (what === 'remove') return change(() => call(`${path}/members/${member.id}`, 'DELETE'), `${member.name} was removed`);
+    return change(() => call(`${path}/archive`, 'PUT', { archived: what === 'archive' }), what === 'archive' ? 'Group archived' : 'Group restored');
+  };
+
+  return <div className="plain-shell">
+    <Header auth={auth} home={home} account={() => setPage('account')} logout={logout} /><Toast notice={notice} onClose={() => setNotice(null)} />
+    {page === 'groups' && <Groups groups={groups} open={open} create={name => run(async () => { const g = await call('/groups', 'POST', { name }); await load(g.id); setPage('detail'); }, 'Group created')} />}
+    {page === 'account' && <Account auth={auth} back={home} update={setAuth} notify={notify} deleted={logout} />}
+    {page === 'detail' && active && <GroupPage key={active.id} group={active} data={data} auth={auth} back={home}
+      add={() => { setEditing(); setPage('editor'); }} edit={x => { setEditing(x); setPage('editor'); }}
+      removeExpense={x => change(() => call(`${path}/expenses/${x.id}`, 'DELETE'), 'Expense deleted')}
+      rename={name => change(async () => { await call(path, 'PUT', { name }); }, 'Group name updated')}
+      invite={email => change(async () => (await call(`${path}/members`, 'POST', { email })).status === 'ADDED' ? 'Member added to the group' : 'Invitation email sent')}
+      pay={pay} resolve={resolve} groupAction={groupAction} />}
+    {page === 'editor' && active && <ExpenseEditor group={active} members={data.members} auth={auth} expense={editing} onBack={() => setPage('detail')} save={save} />}
+  </div>;
+}
+
+function App() {
+  const [auth, setAuthState] = useState(saved), [message, setMessage] = useState('');
+  const setAuth = value => { if (value) localStorage.setItem(KEY, JSON.stringify(value)); else localStorage.removeItem(KEY); setAuthState(value); };
+  useEffect(() => {
+    const expired = () => { setMessage('Your session expired. Please sign in again.'); setAuth(null); };
+    window.addEventListener('splitsmart-session-expired', expired);
+    return () => window.removeEventListener('splitsmart-session-expired', expired);
+  }, []);
+  return auth ? <Dashboard auth={auth} setAuth={setAuth} logout={() => { setMessage(''); setAuth(null); }} /> : <Auth message={message} done={setAuth} />;
+}
+
+createRoot(document.getElementById('root')).render(<App />);

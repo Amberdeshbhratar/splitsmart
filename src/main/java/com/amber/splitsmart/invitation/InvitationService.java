@@ -22,6 +22,13 @@ public class InvitationService {
         return invitation;
     }
 
+    @Transactional public void cancelPending(Long groupId) {
+        invitations.findByGroup_IdAndStatus(groupId, InvitationStatus.PENDING).forEach(GroupInvitation::cancel);
+    }
+    @Transactional public void forgetEmail(String address, String replacement) {
+        invitations.findByInvitedEmail(address).forEach(invitation -> invitation.replaceEmail(replacement));
+    }
+
     /** Call only once the user has proved they own their email address. */
     @Transactional public void acceptPendingInvitations(AppUser user) {
         Instant now = Instant.now();

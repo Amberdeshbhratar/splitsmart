@@ -25,11 +25,18 @@ public class JwtService {
         this.properties = properties;
         this.key = createKey(properties.secret(), environment.acceptsProfiles(Profiles.of("prod")));
     }
+    public AuthResponse signIn(AppUser user) { return new AuthResponse(createToken(user), user.getId(), user.getName(), user.getEmail()); }
     public String createToken(AppUser user) {
         Instant now = Instant.now();
-        return Jwts.builder().subject(user.getId().toString()).claim("email", user.getEmail()).issuedAt(Date.from(now)).expiration(Date.from(now.plusSeconds(properties.expirationHours() * 3600))).signWith(key).compact();
+        return Jwts.builder().subject(user.getId().toString()).claim("version", user.getSessionVersion()).issuedAt(Date.from(now)).expiration(Date.from(now.plusSeconds(properties.expirationHours() * 3600))).signWith(key).compact();
     }
-    public Long userId(String token) { return Long.valueOf(Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getSubject()); }
+    public Session parse(String token) {
+        var claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+        Integer version = claims.get("version", Integer.class);
+        return new Session(Long.valueOf(claims.getSubject()), version == null ? 0 : version);
+    }
+    /** Tokens issued before versions existed count as version 0. */
+    public record Session(Long userId, int version) { }
 
     static SecretKey createKey(String secret, boolean production) {
         if (!StringUtils.hasText(secret)) {

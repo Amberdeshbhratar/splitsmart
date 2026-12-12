@@ -1,66 +1,86 @@
 package com.amber.splitsmart.expense;
 
+import com.amber.splitsmart.expense.ExpenseController.ExpenseRequest;
+import com.amber.splitsmart.expense.ExpenseController.ExpenseSummary;
+import com.amber.splitsmart.expense.ExpenseController.SplitSummary;
 import com.amber.splitsmart.group.ExpenseGroup;
 import com.amber.splitsmart.group.GroupRepository;
+import com.amber.splitsmart.group.GroupService;
 import com.amber.splitsmart.user.AppUser;
 import com.amber.splitsmart.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ExpenseService {
-    private final GroupRepository groups; private final UserRepository users; private final ExpenseRepository expenses; private final ExpenseSplitRepository splits;
-    public ExpenseService(GroupRepository groups, UserRepository users, ExpenseRepository expenses, ExpenseSplitRepository splits) { this.groups = groups; this.users = users; this.expenses = expenses; this.splits = splits; }
-
-    @Transactional
-    public Expense createExpense(Long groupId, String description, BigDecimal totalAmount, Long paidByUserId, List<String> participantEmails, SplitType splitType, java.util.Map<String, BigDecimal> allocations) {
-        return saveExpense(groupId, null, description, totalAmount, paidByUserId, participantEmails, splitType, allocations);
+    private final GroupService groupService; private final GroupRepository groups; private final UserRepository users; private final ExpenseRepository expenses; private final ExpenseSplitRepository splits;
+    ExpenseService(GroupService groupService, GroupRepository groups, UserRepository users, ExpenseRepository expenses, ExpenseSplitRepository splits) {
+        this.groupService = groupService; this.groups = groups; this.users = users; this.expenses = expenses; this.splits = splits;
     }
 
     @Transactional
-    public Expense updateExpense(Long groupId, Long expenseId, String description, BigDecimal totalAmount, Long paidByUserId, List<String> participantEmails, SplitType splitType, java.util.Map<String, BigDecimal> allocations) {
-        Expense existing = expenses.findById(expenseId).orElseThrow(() -> new IllegalArgumentException("Expense not found"));
-        if (!existing.getGroup().getId().equals(groupId)) throw new IllegalArgumentException("Expense does not belong to this group");
-        return saveExpense(groupId, existing, description, totalAmount, paidByUserId, participantEmails, splitType, allocations);
+    public Expense create(Long groupId, ExpenseRequest request) {
+        ExpenseGroup group = groupService.lock(groupId);
+        return save(group, new Expense(group), request);
     }
-
     @Transactional
-    public Expense recordSettlement(Long groupId, Long payerUserId, Long payeeUserId, BigDecimal amount) {
-        AppUser payee = users.findById(payeeUserId).orElseThrow(() -> new IllegalArgumentException("Payee not found"));
-        return createExpense(groupId, "Settlement", amount, payerUserId, List.of(payee.getEmail()), SplitType.EXACT, java.util.Map.of(payee.getEmail(), amount));
+    public Expense update(Long groupId, Long expenseId, ExpenseRequest request) {
+        ExpenseGroup group = groupService.lock(groupId);
+        return save(group, findEditable(group, expenseId), request);
+    }
+    /** Only hides the expense, so a disputed one can still be recovered from the database. */
+    @Transactional
+    public void delete(Long groupId, Long expenseId, AppUser user) {
+        findEditable(groupService.lock(groupId), expenseId).delete(user);
     }
 
-    private Expense saveExpense(Long groupId, Expense existing, String description, BigDecimal totalAmount, Long paidByUserId, List<String> participantEmails, SplitType splitType, java.util.Map<String, BigDecimal> allocations) {
-        if (totalAmount == null || totalAmount.signum() <= 0) throw new IllegalArgumentException("Amount must be greater than zero");
-        if (hasMoreThanTwoDecimals(totalAmount)) throw new IllegalArgumentException("Amount can have at most 2 decimal places");
-        if (participantEmails == null || participantEmails.isEmpty()) throw new IllegalArgumentException("At least one participant is required");
-        ExpenseGroup group = groups.findWithMembersById(groupId).orElseThrow(() -> new IllegalArgumentException("Group not found"));
-        AppUser payer = users.findById(paidByUserId).orElseThrow(() -> new IllegalArgumentException("Payer not found"));
-        if (!group.hasMember(payer.getId())) throw new IllegalArgumentException("Payer must be a group member");
-        List<AppUser> participants = participantEmails.stream().map(email -> email.trim().toLowerCase(Locale.ROOT)).distinct().map(email -> users.findByEmail(email).orElseThrow(() -> new IllegalArgumentException("Participant not found: " + email))).toList();
+    private Expense findEditable(ExpenseGroup group, Long expenseId) {
+        Expense expense = expenses.findByIdAndGroup_IdAndDeletedAtIsNull(expenseId, group.getId()).orElseThrow(() -> new IllegalArgumentException("Expense not found"));
+        if (isLocked(group, expense, splits.findByExpense_IdOrderById(expenseId))) throw new IllegalStateException("Someone in this expense has left the group, so it can't be changed");
+        return expense;
+    }
+    /** People can only leave with a zero balance; changing their old expenses afterwards would give them a debt nobody can settle. */
+    private static boolean isLocked(ExpenseGroup group, Expense expense, List<ExpenseSplit> expenseSplits) {
+        return !group.hasMember(expense.getPaidBy().getId()) || expenseSplits.stream().anyMatch(split -> !group.hasMember(split.getUser().getId()));
+    }
+
+    private Expense save(ExpenseGroup group, Expense expense, ExpenseRequest request) {
+        BigDecimal total = request.totalAmount();
+        if (total.signum() <= 0) throw new IllegalArgumentException("Amount must be greater than zero");
+        if (hasMoreThanTwoDecimals(total)) throw new IllegalArgumentException("Amount can have at most 2 decimal places");
+        LocalDate today = LocalDate.now(Expense.ZONE), date = request.expenseDate() == null ? today : request.expenseDate();
+        // One day of slack for people travelling in time zones ahead of India.
+        if (date.isAfter(today.plusDays(1))) throw new IllegalArgumentException("The date can't be in the future");
+        AppUser payer = groupService.member(group, request.paidByUserId());
+        List<AppUser> participants = request.participantEmails().stream().map(email -> email.trim().toLowerCase(Locale.ROOT)).distinct().map(email -> users.findByEmail(email).orElseThrow(() -> new IllegalArgumentException("Participant not found: " + email))).toList();
         if (participants.stream().anyMatch(user -> !group.hasMember(user.getId()))) throw new IllegalArgumentException("Every participant must belong to the group");
-        SplitType type = splitType == null ? SplitType.EQUAL : splitType;
-        java.util.Map<String, BigDecimal> inputs = allocations == null ? java.util.Map.of() : allocations;
-        List<BigDecimal> amounts = calculateAmounts(totalAmount, participants, type, inputs);
-        Expense expense = existing == null ? new Expense(group, payer, description, totalAmount.setScale(2, RoundingMode.HALF_UP), type) : existing;
-        if (existing != null) { existing.revise(payer, description, totalAmount.setScale(2, RoundingMode.HALF_UP), type); splits.deleteByExpenseId(existing.getId()); }
-        expense = expenses.save(expense);
+        SplitType type = request.splitType() == null ? SplitType.EQUAL : request.splitType();
+        Map<String, BigDecimal> inputs = request.allocations() == null ? Map.of() : request.allocations();
+        List<BigDecimal> amounts = calculateAmounts(total, participants, type, inputs);
+        String notes = request.notes() == null || request.notes().isBlank() ? null : request.notes().trim();
+
+        if (expense.getId() != null) splits.deleteByExpenseId(expense.getId());
+        expense.revise(payer, request.description().trim(), total.setScale(2, RoundingMode.UNNECESSARY), type, date, request.category() == null ? ExpenseCategory.OTHER : request.category(), notes);
+        Expense saved = expenses.save(expense);
         List<ExpenseSplit> expenseSplits = new ArrayList<>();
         for (int index = 0; index < participants.size(); index++) {
             AppUser participant = participants.get(index);
             BigDecimal allocation = type == SplitType.EQUAL ? null : inputs.getOrDefault(participant.getEmail(), BigDecimal.ZERO);
-            expenseSplits.add(new ExpenseSplit(expense, participant, amounts.get(index), allocation));
+            expenseSplits.add(new ExpenseSplit(saved, participant, amounts.get(index), allocation));
         }
         splits.saveAll(expenseSplits);
-        return expense;
+        return saved;
     }
-
-    private List<BigDecimal> calculateAmounts(BigDecimal total, List<AppUser> people, SplitType type, java.util.Map<String, BigDecimal> raw) {
+    private List<BigDecimal> calculateAmounts(BigDecimal total, List<AppUser> people, SplitType type, Map<String, BigDecimal> raw) {
         List<BigDecimal> values = people.stream().map(p -> raw.getOrDefault(p.getEmail(), BigDecimal.ZERO)).toList();
         if (type != SplitType.EQUAL && values.stream().anyMatch(this::hasMoreThanTwoDecimals)) throw new IllegalArgumentException("Split values can have at most 2 decimal places");
         if (type == SplitType.EXACT) {
@@ -91,17 +111,22 @@ public class ExpenseService {
         return result;
     }
 
+
+    /** Newest first. */
     @Transactional(readOnly = true)
-    public List<ExpenseController.ExpenseSummary> history(Long groupId) {
-        var splitsByExpense = splits.findAllWithUserByGroupId(groupId).stream().collect(java.util.stream.Collectors.groupingBy(split -> split.getExpense().getId()));
-        return expenses.findByGroupIdOrderByCreatedAtDesc(groupId).stream()
-            .map(expense -> summarize(expense, splitsByExpense.getOrDefault(expense.getId(), List.of())))
+    public List<ExpenseSummary> history(Long groupId) {
+        ExpenseGroup group = groups.findWithMembersById(groupId).orElseThrow(() -> new IllegalArgumentException("Group not found"));
+        var splitsByExpense = splits.findAllWithUserByGroupId(groupId).stream().collect(Collectors.groupingBy(split -> split.getExpense().getId()));
+        return expenses.findByGroup_IdAndDeletedAtIsNull(groupId).stream()
+            .sorted(Comparator.comparing(Expense::getExpenseDate).thenComparing(Expense::getId).reversed())
+            .map(expense -> summarize(group, expense, splitsByExpense.getOrDefault(expense.getId(), List.of())))
             .toList();
     }
-    private ExpenseController.ExpenseSummary summarize(Expense expense, List<ExpenseSplit> expenseSplits) {
+    private static ExpenseSummary summarize(ExpenseGroup group, Expense expense, List<ExpenseSplit> expenseSplits) {
         // Older expenses did not store a split type. Their exact amounts are known, so reopening them as EXACT keeps every share unchanged.
         boolean legacy = expense.getSplitType() == null;
-        var people = expenseSplits.stream().map(split -> new ExpenseController.SplitSummary(split.getUser().getId(), split.getUser().getName(), split.getUser().getEmail(), split.getOwedAmount(), legacy ? split.getOwedAmount() : split.getAllocation())).toList();
-        return new ExpenseController.ExpenseSummary(expense.getId(), expense.getDescription(), expense.getTotalAmount(), expense.getPaidBy().getId(), expense.getPaidBy().getName(), expense.getPaidBy().getEmail(), expense.getCreatedAt(), legacy ? SplitType.EXACT : expense.getSplitType(), people);
+        var people = expenseSplits.stream().map(split -> new SplitSummary(split.getUser().getId(), split.getUser().getName(), split.getUser().getEmail(), split.getOwedAmount(), legacy ? split.getOwedAmount() : split.getAllocation())).toList();
+        AppUser payer = expense.getPaidBy();
+        return new ExpenseSummary(expense.getId(), expense.getDescription(), expense.getTotalAmount(), payer.getId(), payer.getName(), payer.getEmail(), expense.getCreatedAt(), expense.getExpenseDate(), expense.getCategory(), expense.getNotes(), isLocked(group, expense, expenseSplits), legacy ? SplitType.EXACT : expense.getSplitType(), people);
     }
 }

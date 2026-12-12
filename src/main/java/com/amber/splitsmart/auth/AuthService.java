@@ -28,10 +28,10 @@ public class AuthService {
     @Transactional
     public AppUser register(String name, String rawEmail, String password, String ip) {
         String address = normalize(rawEmail);
-        // BCrypt only uses the first 72 bytes, so a longer password would be silently cut short.
-        if (password.getBytes(StandardCharsets.UTF_8).length > 72) throw new IllegalArgumentException("Password is too long");
+        requireUsable(password);
         limiter.acquire("register-ip:" + ip, 20, EMAIL_WINDOW);
         AppUser user = users.findByEmail(address).orElse(null);
+        if (user != null && user.isDeleted()) throw new IllegalArgumentException("This email can't be used");
         if (user != null && user.isEmailVerified()) throw new IllegalStateException("An account already exists for this email");
         // An unverified sign-up proves nothing, so it must not block the real owner of the address from registering.
         if (user == null) user = AppUser.unverified(name, address, passwords.encode(password));
@@ -65,6 +65,49 @@ public class AuthService {
     public void resendCode(String rawEmail, String password, String ip) {
         AppUser user = authenticate(normalize(rawEmail), password, ip);
         if (!user.isEmailVerified()) sendCode(user);
+    }
+
+    /** Says nothing about whether the account exists. */
+    @Transactional
+    public void sendResetCode(String rawEmail, String ip) {
+        String address = normalize(rawEmail);
+        limiter.acquire("forgot-ip:" + ip, 20, EMAIL_WINDOW);
+        limiter.acquire("forgot:" + address, 5, EMAIL_WINDOW);
+        users.findByEmail(address).filter(AppUser::isEmailVerified).ifPresent(user -> {
+            // Longer than the sign-up code: this one can be guessed without knowing the password.
+            String code = String.format(Locale.ROOT, "%08d", random.nextInt(100_000_000));
+            user.setResetCode(passwords.encode(code), Instant.now().plus(CODE_LIFETIME));
+            email.send(address, "Reset your SplitSmart password", "Your SplitSmart password reset code is " + code + ". It expires in 15 minutes. If you did not ask for this, you can ignore this email.");
+        });
+    }
+
+    @Transactional
+    public AppUser resetPassword(String rawEmail, String code, String password) {
+        String address = normalize(rawEmail);
+        limiter.acquire("reset:" + address, 5, CODE_LIFETIME);
+        AppUser user = users.findByEmail(address).orElse(null);
+        if (user == null || !user.hasActiveResetCode(Instant.now()) || !passwords.matches(code.trim(), user.getResetCodeHash()))
+            throw new IllegalArgumentException("That code is wrong or has expired");
+        setPassword(user, password);
+        limiter.reset("reset:" + address);
+        return user;
+    }
+
+    /** For changes made while signed in, so a stolen session can't guess the password either. */
+    public void requirePassword(AppUser user, String password) {
+        String key = "confirm:" + user.getId();
+        limiter.acquire(key, 5, LOGIN_WINDOW);
+        if (!passwords.matches(password, user.getPasswordHash())) throw new IllegalArgumentException("Your current password is wrong");
+        limiter.reset(key);
+    }
+    /** Signs the user out everywhere. */
+    public void setPassword(AppUser user, String password) {
+        requireUsable(password);
+        user.changePassword(passwords.encode(password));
+    }
+    private static void requireUsable(String password) {
+        // BCrypt only uses the first 72 bytes, so a longer password would be silently cut short.
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) throw new IllegalArgumentException("Password is too long");
     }
 
     private AppUser authenticate(String address, String password, String ip) {
