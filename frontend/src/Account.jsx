@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import { Link } from 'react-router';
 import { api, ConfirmButton } from './shared.jsx';
 
-export default function Account({ auth, back, update, notify, deleted }) {
+export default function Account({ auth, update, notify, deleted }) {
   const [name, setName] = useState(auth.name), [current, setCurrent] = useState(''), [next, setNext] = useState(''), [password, setPassword] = useState('');
   const run = async action => { try { await action(); } catch (e) { notify(e.message, 'error'); } };
   const call = (path, method, body) => api(`/account${path}`, { method, token: auth.accessToken, body });
   return <main className="page narrow-page">
-    <button className="back" onClick={back}>← All groups</button>
-    <h1>Your account</h1><p>{auth.email}</p>
+    <title>Your account · SplitSmart</title>
+    <Link className="back" to="/"><ArrowLeft size={17} />All groups</Link>
+    <header><h1>Your account</h1><p>{auth.email}</p></header>
     <section className="card account-card"><h2>Name</h2>
       <form onSubmit={e => { e.preventDefault(); run(async () => { const p = await call('', 'PUT', { name }); update({ ...auth, name: p.name }); notify('Name updated'); }); }}>
         <label>Your name<input required maxLength="120" autoComplete="name" value={name} onChange={e => setName(e.target.value)} /></label>

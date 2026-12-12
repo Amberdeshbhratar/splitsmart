@@ -34,4 +34,16 @@ public class BalanceService {
         for (AppUser member : group.getMembers()) net.putIfAbsent(member.getId(), ZERO);
         return net;
     }
+
+    /** One person's net balance per group; groups where they are settled are left out. */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> balancesOf(Long userId) {
+        Map<Long, BigDecimal> net = new LinkedHashMap<>();
+        for (AmountByGroup paid : expenses.sumPaidByGroup(userId)) net.merge(paid.getGroupId(), paid.getAmount(), BigDecimal::add);
+        for (AmountByGroup owed : splits.sumOwedByGroup(userId)) net.merge(owed.getGroupId(), owed.getAmount().negate(), BigDecimal::add);
+        for (AmountByGroup paid : settlements.sumPaidByGroup(userId, SettlementStatus.CONFIRMED)) net.merge(paid.getGroupId(), paid.getAmount(), BigDecimal::add);
+        for (AmountByGroup received : settlements.sumReceivedByGroup(userId, SettlementStatus.CONFIRMED)) net.merge(received.getGroupId(), received.getAmount().negate(), BigDecimal::add);
+        net.values().removeIf(amount -> amount.signum() == 0);
+        return net;
+    }
 }

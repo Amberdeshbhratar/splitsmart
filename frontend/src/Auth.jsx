@@ -27,9 +27,10 @@ export default function Auth({ done, message }) {
   const resend = () => run(async () => { await post('resend-code', credentials); setInfo(`We sent a new code to ${f.email}.`); });
   const choosing = mode === 'register' || mode === 'reset', digits = mode === 'reset' ? 8 : 6;
   return <main className="auth">
+    <title>{`${TITLES[mode]} · SplitSmart`}</title>
     <section className="pitch"><span className="logo">S</span><h1>SplitSmart</h1><h2>Spend together.<br />Settle simply.</h2></section>
     <section className="login">
-      <p className="eyebrow">WELCOME</p><h2>{TITLES[mode]}</h2>{info && <p role="status">{info}</p>}
+      <h2>{TITLES[mode]}</h2>{info && <p role="status">{info}</p>}
       <form onSubmit={x => { x.preventDefault(); run(steps[mode]); }}>
         {mode === 'register' && <label>Name<input required maxLength="120" autoComplete="name" value={f.name} onChange={set('name')} /></label>}
         {['login', 'register', 'forgot'].includes(mode) && <label>Email<input required type="email" autoComplete="email" value={f.email} onChange={set('email')} /></label>}
