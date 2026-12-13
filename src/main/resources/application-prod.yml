@@ -23,4 +23,4 @@ server:
   forward-headers-strategy: native
 app:
   mail:
-    provider: resend
+    provider: ${MAIL_PROVIDER:resend}

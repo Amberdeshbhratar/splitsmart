@@ -37,7 +37,7 @@ The API is available at `http://localhost:8080/api`. Swagger UI is at `/swagger-
 
 All `/api/groups/**` routes require `Authorization: Bearer <accessToken>`, and only members can use a group's routes; everyone else gets a 404. If an invited email belongs to a verified user, they join immediately. Otherwise a pending invitation is stored for 7 days, and the person joins once they sign up and verify that email. Login and code attempts are rate limited in memory, per server instance.
 
-Set `MAIL_PROVIDER` to `resend` (`RESEND_API_KEY`, `RESEND_FROM`) or `gmail` (`SPRING_MAIL_*`, `MAIL_FROM`) to send real emails. The production profile always uses Resend, and **nobody can sign up there unless it can deliver the verification code**. Locally, emails, including codes, are printed to the backend console.
+Set `MAIL_PROVIDER` to `resend` (`RESEND_API_KEY`, `RESEND_FROM`; needs your own domain to reach other people), `brevo` (`BREVO_API_KEY`, and `MAIL_FROM` set to a sender verified in Brevo) or `gmail` (`SPRING_MAIL_*`, `MAIL_FROM`) to send real emails. The production profile uses Resend unless `MAIL_PROVIDER` says otherwise, and **nobody can sign up there unless it can deliver the verification code**. Locally, emails, including codes, are printed to the backend console.
 
 `JWT_SECRET` must be a private random value of at least 32 characters and is required in production. Without it, local development uses a random key and logs everyone out on restart.
 

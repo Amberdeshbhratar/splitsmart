@@ -1,32 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate } from 'react-router';
-import { Check, CircleAlert, X } from 'lucide-react';
 import './app.css';
 import Account from './Account.jsx';
 import Auth from './Auth.jsx';
 import GroupRoutes from './GroupRoutes.jsx';
 import Home from './Home.jsx';
-import { Avatar } from './shared.jsx';
+import { Avatar, useToast } from './shared.jsx';
 
 const KEY = 'splitsmart-auth';
 const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
 
-function Toast({ notice, onClose }) {
-  if (!notice) return null;
-  return <div className={`toast ${notice.tone || 'success'}`} role="status">{notice.tone === 'error' ? <CircleAlert size={20} /> : <Check size={20} />}<p>{notice.message}</p><button onClick={onClose} aria-label="Dismiss notification"><X size={18} /></button></div>;
-}
-
 const NotFound = () => <main className="page"><title>Not found · SplitSmart</title><div className="empty"><h2>There’s nothing here</h2><p>The link may be wrong or out of date.</p><Link className="action" to="/">All groups</Link></div></main>;
 
 function Signed({ auth, setAuth, logout }) {
-  const [notice, setNotice] = useState(), { pathname } = useLocation();
-  const notify = (message, tone = 'success') => setNotice({ message, tone });
-  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), 4500); return () => clearTimeout(t); }, [notice]);
+  const [toast, notify] = useToast(), { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return <div className="plain-shell">
     <header className="app-header"><div><Link className="wordmark" to="/"><span className="logo">S</span><b>SplitSmart</b></Link><nav className="account-nav"><Link to="/account" aria-label="Your account"><Avatar name={auth.name} /><span className="name">{auth.name}</span></Link><button className="link" onClick={logout}>Log out</button></nav></div></header>
-    <Toast notice={notice} onClose={() => setNotice(null)} />
+    {toast}
     <Routes>
       <Route path="/" element={<Home key="active" auth={auth} notify={notify} archived={false} />} />
       <Route path="/archived" element={<Home key="archived" auth={auth} notify={notify} archived />} />

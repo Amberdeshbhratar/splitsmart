@@ -82,6 +82,9 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--primary);bo
 .login form{display:grid;gap:16px;width:100%}
 .login form>button{width:100%}
 .login .link{min-height:36px}
+.hint{display:flex;gap:10px;width:100%;padding:12px 14px;border-radius:var(--radius-small);background:var(--notice-soft);color:var(--notice);font-size:14px}
+.hint b{color:inherit}
+.hint svg{margin-top:1px}
 
 /* ---------- home ---------- */
 .home-hero{display:grid;gap:14px}

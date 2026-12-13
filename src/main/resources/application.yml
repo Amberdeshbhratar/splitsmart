@@ -27,6 +27,8 @@ app:
   mail:
     provider: ${MAIL_PROVIDER:console}
     from: ${MAIL_FROM:}
+  brevo:
+    api-key: ${BREVO_API_KEY:}
   resend:
     api-key: ${RESEND_API_KEY:}
     from: ${RESEND_FROM:}

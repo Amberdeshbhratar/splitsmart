@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BedDouble, Car, Clapperboard, HeartPulse, ReceiptText, ShoppingBag, Tag, Utensils } from 'lucide-react';
+import { BedDouble, Car, Check, CircleAlert, Clapperboard, HeartPulse, ReceiptText, ShoppingBag, Tag, Utensils, X } from 'lucide-react';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 
@@ -15,6 +15,14 @@ export async function api(path, { method = 'GET', token, body } = {}) {
     throw Object.assign(Error(d?.message || 'Request failed.'), { code: d?.code });
   }
   return d;
+}
+
+/** Returns [the toast to render, notify(message, tone)]. Longer messages stay up longer. */
+export function useToast() {
+  const [notice, setNotice] = useState();
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), Math.max(4500, notice.message.length * 110)); return () => clearTimeout(t); }, [notice]);
+  return [notice && <div className={`toast ${notice.tone}`} role="status">{notice.tone === 'error' ? <CircleAlert size={20} /> : <Check size={20} />}<p>{notice.message}</p><button onClick={() => setNotice(null)} aria-label="Dismiss notification"><X size={18} /></button></div>,
+    (message, tone = 'success') => setNotice({ message, tone })];
 }
 
 export const CATEGORIES = { FOOD: [Utensils, 'Food'], TRAVEL: [Car, 'Travel'], STAY: [BedDouble, 'Stay'], SHOPPING: [ShoppingBag, 'Shopping'], BILLS: [ReceiptText, 'Bills'], ENTERTAINMENT: [Clapperboard, 'Entertainment'], HEALTH: [HeartPulse, 'Health'], OTHER: [Tag, 'Other'] };

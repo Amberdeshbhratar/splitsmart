@@ -47,7 +47,7 @@ export default function GroupRoutes({ auth, notify }) {
     <Route index element={<GroupPage key={groupId} group={group} data={data} auth={auth} call={call}
       removeExpense={x => change(() => call(`/expenses/${x.id}`, 'DELETE'), 'Expense deleted')}
       rename={name => change(() => call('', 'PUT', { name }), 'Group name updated')}
-      invite={email => change(async () => (await call('/members', 'POST', { email })).status === 'ADDED' ? 'Member added to the group' : 'Invitation email sent')}
+      invite={email => change(async () => (await call('/members', 'POST', { email })).status === 'ADDED' ? 'Member added to the group' : 'Invitation sent. Ask them to check their spam folder too.')}
       pay={pay} resolve={resolve} groupAction={groupAction} />} />
     <Route path="expenses/new" element={<ExpenseEditor {...editor} save={save} />} />
     <Route path="expenses/:expenseId" element={<EditExpense {...editor} call={call} save={save} />} />
