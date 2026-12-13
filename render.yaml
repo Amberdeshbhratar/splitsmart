@@ -2,11 +2,17 @@ services:
   - type: web
     name: splitsmart-api
     runtime: docker
+    plan: free
+    region: singapore
     dockerfilePath: ./Dockerfile
     healthCheckPath: /swagger-ui/index.html
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: prod
+      # The free plan has 512 MB of memory.
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=40
+      # jdbc:postgresql://<neon host>/<database>?sslmode=require
       - key: JDBC_DATABASE_URL
         sync: false
       - key: DATABASE_USERNAME
