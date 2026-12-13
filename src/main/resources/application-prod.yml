@@ -3,6 +3,9 @@ spring:
     url: ${JDBC_DATABASE_URL}
     username: ${DATABASE_USERNAME}
     password: ${DATABASE_PASSWORD}
+    hikari:
+      # Hosted Postgres allows few connections, and two copies of the API run briefly during a deploy.
+      maximum-pool-size: 5
   jpa:
     hibernate:
       ddl-auto: validate
