@@ -6,6 +6,7 @@ spring:
     hikari:
       # Hosted Postgres allows few connections, and two copies of the API run briefly during a deploy.
       maximum-pool-size: 5
+      schema: splitsmart
   jpa:
     hibernate:
       ddl-auto: validate
@@ -14,6 +15,9 @@ spring:
       enabled: false
   flyway:
     enabled: true
+    # Our own schema: hosts such as Supabase put their own objects in public and can expose it through an API.
+    default-schema: splitsmart
+    create-schemas: true
 server:
   # Render and Caddy sit in front of the API; without this every visitor shares the proxy's IP in login limits.
   forward-headers-strategy: native
