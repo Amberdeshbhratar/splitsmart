@@ -1,6 +1,10 @@
 # SplitSmart
 
-A portfolio-ready, Splitwise-inspired expense sharing application. This first milestone implements a Spring Boot API for groups, members, equal expense splits, balances, and debt-simplification suggestions.
+A portfolio-ready, Splitwise-inspired expense sharing application. Enabling users to create groups, invite members via email, track expenses, and simplify
+debts to minimize settlement transactions.
+
+## Website link
+https://splitsmart-amber.vercel.app/
 
 ## Stack
 
@@ -16,22 +20,6 @@ A portfolio-ready, Splitwise-inspired expense sharing application. This first mi
 3. Run: `mvn spring-boot:run` after Maven is installed.
 
 The API is available at `http://localhost:8080/api`. Swagger UI is at `/swagger-ui/index.html`.
-
-## Core endpoints
-
-- `POST /api/auth/register` — create an account and email a 6-digit code
-- `POST /api/auth/verify-email` — confirm the code and receive a JWT (`POST /api/auth/resend-code` sends a new one)
-- `POST /api/auth/login` — receive a JWT
-- `POST /api/auth/forgot-password` and `POST /api/auth/reset-password` — reset a password with an emailed 8-digit code
-- `PUT /api/account`, `PUT /api/account/password`, `POST /api/account/delete` — manage your account
-- `POST /api/groups` — create a group
-- `POST /api/groups/{groupId}/members` — invite/add a registered user by email
-- `POST /api/groups/{groupId}/leave`, `DELETE .../members/{userId}`, `PUT .../admin`, `PUT .../archive` — manage a group
-- `POST /api/groups/{groupId}/expenses`, `GET|PUT|DELETE .../expenses/{expenseId}` — expenses with a date, category, notes and equal, share, exact or adjusted splits
-- `GET /api/groups/{groupId}/expenses?q=&category=&paidBy=&from=&to=&page=0&size=20` — search expenses, newest first; returns `items`, `total` and `hasMore`
-- `GET|POST /api/groups/{groupId}/settlements`, `POST .../{id}/confirm`, `POST .../{id}/decline`, `DELETE .../{id}` — record and confirm payments
-- `GET /api/groups/{groupId}/balances` — view net balances
-- `GET /api/groups/{groupId}/settlement-suggestions` — minimum debt transfers
 
 ## Authentication and invitations
 
